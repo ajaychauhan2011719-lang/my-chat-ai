@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5fbf">
+<title>My AI Chat - Hindi, Hinglish and English AI Chat</title>
+<meta name="description" content="Chat with AI in Hindi, Hinglish or English using your own API key.">
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#14202b;background:#f3f6f9}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column}
+header{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:white;border-bottom:1px solid #d6dfe8}
+h1{font-size:17px;margin:0}
+button{font:inherit;cursor:pointer;border:1px solid #d6dfe8;background:white;border-radius:8px;padding:8px 12px}
+button.primary{background:#1f5fbf;color:white;border-color:#1f5fbf}
+main{flex:1;overflow:auto;padding:22px 16px}
+.welcome{max-width:680px;margin:12vh auto;text-align:center}
+.welcome h2{font-size:26px}
+.welcome p{color:#526170;line-height:1.6}
+.starters{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:24px}
+.starter{text-align:left;padding:14px;border-radius:12px}
+.starter b,.starter span{display:block}.starter span{font-size:13px;color:#526170;margin-top:5px}
+.list{max-width:780px;margin:auto;display:flex;flex-direction:column;gap:18px}
+.row{display:flex}.row.user{justify-content:flex-end}
+.bubble{max-width:80%;background:#e1ebf7;border-radius:16px;padding:11px 15px;white-space:pre-wrap;line-height:1.55}
+.answer{line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+form{display:flex;gap:8px;padding:12px;background:white;border-top:1px solid #d6dfe8}
+textarea{font:inherit;resize:vertical;flex:1;min-height:44px;max-height:140px;padding:10px;border:1px solid #d6dfe8;border-radius:10px}
+#settings{display:none;position:fixed;inset:0;background:#0007;align-items:center;justify-content:center;padding:16px}
+#settings.open{display:flex}
+.modal{background:white;border-radius:14px;padding:20px;width:min(100%,520px);max-height:90vh;overflow:auto}
+.modal label{display:block;font-size:13px;margin:14px 0 5px}
+.modal input,.modal select{width:100%;padding:9px;border:1px solid #ccd5df;border-radius:8px}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+#canvas{display:none;position:fixed;inset:0;background:white;z-index:3;flex-direction:column}
+#canvas.open{display:flex}
+#canvas header{gap:8px}
+#preview{border:0;width:100%;height:100%;flex:1}
+@media(prefers-color-scheme:dark){
+:root{color:#e8eef4;background:#0e151c}
+header,form,.modal,#canvas{background:#16202a;color:#e8eef4;border-color:#263442}
+button{background:#1b2836;color:inherit;border-color:#334454}
+textarea{background:#0e151c;color:inherit;border-color:#334454}
+.bubble{background:#1d2e42}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>My AI Chat</h1>
+  <div>
+    <button id="newChat">＋ New</button>
+    <button id="settingsBtn">⚙ Settings</button>
+  </div>
+</header>
+<main id="main">
+  <section class="welcome" id="welcome">
+    <h2>Ask anything, in any language.</h2>
+    <p>Chat in Hindi, Hinglish, or English. Add an API key in Settings to start chatting.</p>
+    <div class="starters">
+      <button class="starter" data-prompt="Ek smooth mobile-friendly Neon Brick Breaker game banao sound aur touch controls ke saath."><b>Build a game</b><span>Make a mobile-friendly game.</span></button>
+      <button class="starter" data-prompt="Artificial intelligence kaise kaam karta hai? Simple Hindi mein examples ke saath samjhao."><b>Explain in Hindi</b><span>Learn a topic in simple Hindi.</span></button>
+      <button class="starter" data-prompt="Create a sleek EMI and loan calculator web app with a visual breakdown chart."><b>Interactive tool</b><span>Build a useful calculator.</span></button>
+      <button class="starter" data-prompt="Draw a detailed sunset mountain landscape SVG illustration with reflections on a lake."><b>Write SVG art</b><span>Create a landscape illustration.</span></button>
+    </div>
+  </section>
+  <div class="list" id="messages"></div>
+</main>
+<form id="chatForm">
+  <textarea id="message" rows="1" placeholder="Type your message in Hindi, Hinglish, or English..." aria-label="Message"></textarea>
+  <button class="primary" type="submit">Send</button>
+</form>
+
+<div id="settings" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h2>Settings</h2>
+    <p>Choose an AI provider and enter its API key. The key is stored in this browser only.</p>
+    <label for="provider">Provider</label>
+    <select id="provider"><option value="gemini">Google Gemini</option><option value="groq">Groq</option><option value="anthropic">Anthropic Claude</option></select>
+    <label for="apiKey">API key</label>
+    <input id="apiKey" type="password" autocomplete="off" placeholder="Paste your API key">
+    <label for="model">Model name</label>
+    <input id="model" value="gemini-3.5-flash">
+    <div class="actions"><button id="cancelSettings" type="button">Cancel</button><button id="saveSettings" class="primary" type="button">Save</button></div>
+  </div>
+</div>
+
+<div id="canvas">
+  <header><strong id="canvasTitle">Canvas preview</strong><span style="flex:1"></span><button id="closeCanvas">Close</button></header>
+  <iframe id="preview" title="Generated HTML preview" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const KEY="my-ai-chat-config";
+const defaults={provider:"gemini",key:"",model:"gemini-3.5-flash"};
+let config={...defaults};
+try{config={...defaults,...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch(e){}
+$("provider").value=config.provider;
+$("apiKey").value=config.key;
+$("model").value=config.model;
+const models={gemini:"gemini-3.5-flash",groq:"openai/gpt-oss-120b",anthropic:"claude-sonnet-4-5"};
+$("provider").addEventListener("change",()=>{$("model").value=models[$("provider").value]});
+$("settingsBtn").onclick=()=>$("settings").classList.add("open");
+$("cancelSettings").onclick=()=>$("settings").classList.remove("open");
+$("saveSettings").onclick=()=>{
+ config={provider:$("provider").value,key:$("apiKey").value.trim(),model:$("model").value.trim()||models[$("provider").value]};
+ try{localStorage.setItem(KEY,JSON.stringify(config))}catch(e){}
+ $("settings").classList.remove("open");
+};
+$("newChat").onclick=()=>{$("messages").innerHTML="";$("welcome").style.display="";};
+$("closeCanvas").onclick=()=>{$("canvas").classList.remove("open");$("preview").srcdoc="";};
+function addMessage(role,text){
+ $("welcome").style.display="none";
+ const row=document.createElement("div");row.className="row "+(role==="user"?"user":"assistant");
+ if(role==="user"){const b=document.createElement("div");b.className="bubble";b.textContent=text;row.appendChild(b);}
+ else{const b=document.createElement("div");b.className="answer";b.textContent=text;row.appendChild(b);}
+ $("messages").appendChild(row);$("main").scrollTop=$("main").scrollHeight;return row;
+}
+function extractHtml(text){
+ const matches=[...text.matchAll(/```(?:html)?\s*([\s\S]*?)```/gi)];
+ return matches.length?matches[matches.length-1][1].trim():null;
+}
+function localAboutReply(text){
+ const q=text.toLowerCase().replace(/[’']/g,"'").replace(/[^\p{L}\p{N}\s]/gu," ").replace(/\s+/g," ").trim();
+ const asksCreator=/(who (made|created|built|developed) you|who is your (creator|maker)|your creator|kisne (banaya|create kiya|develop kiya)|aapko kisne banaya|tumhe kisne banaya|आपको किसने बनाया|तुम्हें किसने बनाया|आपका निर्माता कौन|तुम्हारा निर्माता कौन)/i.test(q);
+ const asksClass=/(which (class|grade|standard) (are you|is your creator)|what (class|grade|standard) (are you|is your creator)|which standard|what standard|what class|what grade|kaun se (standard|class|grade)|kis (standard|class|grade) mein|कौन से (स्टैंडर्ड|क्लास|कक्षा)|किस (स्टैंडर्ड|क्लास|कक्षा) में|कौनसी कक्षा|कौन सी कक्षा)/i.test(q);
+ if(asksCreator) return "मुझे Ajay Chauhan ने बनाया है।";
+ if(asksClass) return "मेरे creator Ajay Chauhan एक student हैं।";
+ return null;
+}
+async function ask(text){
+ addMessage("user",text);
+ const localReply=localAboutReply(text);
+ if(localReply){addMessage("assistant",localReply);return;}
+ if(!config.key){$("settings").classList.add("open");return;}
+ const row=addMessage("assistant","Thinking…");
+ $("chatForm").querySelector("button").disabled=true;
+ try{
+  let url,headers,body;
+  if(config.provider==="gemini"){
+   url="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(config.model)+":generateContent?key="+encodeURIComponent(config.key);
+   headers={"Content-Type":"application/json"};
+   body={contents:[{role:"user",parts:[{text}]}]};
+  }else if(config.provider==="groq"){
+   url="https://api.groq.com/openai/v1/chat/completions";
+   headers={"Content-Type":"application/json","Authorization":"Bearer "+config.key};
+   body={model:config.model,messages:[{role:"user",content:text}]};
+  }else{
+   url="https://api.anthropic.com/v1/messages";
+   headers={"Content-Type":"application/json","x-api-key":config.key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"};
+   body={model:config.model,max_tokens:4096,messages:[{role:"user",content:text}]};
+  }
+  const response=await fetch(url,{method:"POST",headers,body:JSON.stringify(body)});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data?.error?.message||("HTTP "+response.status));
+  let answer="";
+  if(config.provider==="gemini")answer=(data.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
+  else if(config.provider==="groq")answer=data.choices?.[0]?.message?.content||"";
+  else answer=(data.content||[]).map(p=>p.text||"").join("");
+  if(!answer)throw new Error("The model returned an empty reply.");
+  row.querySelector(".answer").textContent=answer;
+  const html=extractHtml(answer);
+  if(html){$("canvasTitle").textContent="Generated HTML";$("preview").srcdoc=html;$("canvas").classList.add("open");}
+ }catch(error){row.querySelector(".answer").textContent="Error: "+error.message;}
+ finally{$("chatForm").querySelector("button").disabled=false;}
+}
+$("chatForm").addEventListener("submit",e=>{e.preventDefault();const t=$("message").value.trim();if(!t)return;$("message").value="";ask(t);});
+document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>ask(b.dataset.prompt)));
+$("settings").addEventListener("click",e=>{if(e.target===$("settings"))$("settings").classList.remove("open")});
+})();
+</script>
+</body>
+</html>
