@@ -21,6 +21,8 @@ main{flex:1;overflow:auto;padding:22px 16px}
 .welcome p{color:#526170;line-height:1.6}
 .starters{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:24px}
 .starter{text-align:left;padding:14px;border-radius:12px}
+.mode-button{flex:none}
+.mode-button.selected{background:#1f5fbf;color:white;border-color:#1f5fbf}
 .starter b,.starter span{display:block}.starter span{font-size:13px;color:#526170;margin-top:5px}
 .list{max-width:780px;margin:auto;display:flex;flex-direction:column;gap:18px}
 .row{display:flex}.row.user{justify-content:flex-end}
@@ -58,9 +60,8 @@ textarea{background:#0e151c;color:inherit;border-color:#334454}
 <main id="main">
   <section class="welcome" id="welcome">
     <h2>Ask anything, in any language.</h2>
-    <p>Chat in Hindi, Hinglish, or English. Add an API key in Settings to start chatting.</p>
+    <p>Chat in Hindi, Hinglish, or English. Tap 🎮 to make a playable game.</p>
     <div class="starters">
-      <button class="starter" data-prompt="Ek smooth mobile-friendly Neon Brick Breaker game banao sound aur touch controls ke saath."><b>Build a game</b><span>Make a mobile-friendly game.</span></button>
       <button class="starter" data-prompt="Artificial intelligence kaise kaam karta hai? Simple Hindi mein examples ke saath samjhao."><b>Explain in Hindi</b><span>Learn a topic in simple Hindi.</span></button>
       <button class="starter" data-prompt="Create a sleek EMI and loan calculator web app with a visual breakdown chart."><b>Interactive tool</b><span>Build a useful calculator.</span></button>
       <button class="starter" data-prompt="Draw a detailed sunset mountain landscape SVG illustration with reflections on a lake."><b>Write SVG art</b><span>Create a landscape illustration.</span></button>
@@ -69,6 +70,7 @@ textarea{background:#0e151c;color:inherit;border-color:#334454}
   <div class="list" id="messages"></div>
 </main>
 <form id="chatForm">
+  <button class="mode-button" id="gameMode" type="button" aria-label="Toggle Game Maker" aria-pressed="false" title="Game Maker">🎮</button>
   <textarea id="message" rows="1" placeholder="Type your message in Hindi, Hinglish, or English..." aria-label="Message"></textarea>
   <button class="primary" type="submit">Send</button>
 </form>
@@ -99,6 +101,7 @@ const $=id=>document.getElementById(id);
 const KEY="my-ai-chat-config";
 const defaults={provider:"gemini",key:"",model:"gemini-3.5-flash"};
 let config={...defaults};
+let gameMode=false;
 try{config={...defaults,...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch(e){}
 $("provider").value=config.provider;
 $("apiKey").value=config.key;
@@ -113,6 +116,13 @@ $("saveSettings").onclick=()=>{
  $("settings").classList.remove("open");
 };
 $("newChat").onclick=()=>{$("messages").innerHTML="";$("welcome").style.display="";};
+$("gameMode").onclick=()=>{
+ gameMode=!gameMode;
+ $("gameMode").classList.toggle("selected",gameMode);
+ $("gameMode").setAttribute("aria-pressed",String(gameMode));
+ $("message").placeholder=gameMode?"Describe the game you want to make...":"Type your message in Hindi, Hinglish, or English...";
+ if(gameMode)$("message").focus();
+};
 $("closeCanvas").onclick=()=>{$("canvas").classList.remove("open");$("preview").srcdoc="";};
 function addMessage(role,text){
  $("welcome").style.display="none";
@@ -123,7 +133,16 @@ function addMessage(role,text){
 }
 function extractHtml(text){
  const matches=[...text.matchAll(/```(?:html)?\s*([\s\S]*?)```/gi)];
- return matches.length?matches[matches.length-1][1].trim():null;
+ if(matches.length)return matches[matches.length-1][1].trim();
+ const html=text.match(/<!doctype html[\s\S]*<\/html>|<html[\s\S]*<\/html>/i);
+ return html?html[0].trim():null;
+}
+function openPreview(text){
+ const html=extractHtml(text);
+ if(!html)return;
+ $("canvasTitle").textContent=gameMode?"🎮 Game preview":"Generated HTML";
+ $("preview").srcdoc=html;
+ $("canvas").classList.add("open");
 }
 function localAboutReply(text){
  const q=text.toLowerCase().replace(/[’']/g,"'").replace(/[^\p{L}\p{N}\s]/gu," ").replace(/\s+/g," ").trim();
@@ -135,36 +154,38 @@ function localAboutReply(text){
 }
 async function ask(text){
  addMessage("user",text);
+ const request=gameMode
+  ?"Create a complete, playable browser game for this request: "+text+"\n\nReturn exactly one complete, self-contained HTML document inside a single ```html code block. It must run immediately on a phone, use only inline HTML/CSS/JavaScript (no external libraries, URLs, or assets), fit the screen, support touch controls and keyboard where appropriate, include clear instructions plus visible start/restart controls, and implement all game logic (not a mockup). Keep it concise and avoid placeholders."
+  :text;
  const localReply=localAboutReply(text);
  if(localReply){addMessage("assistant",localReply);return;}
   if(!config.key){
   const row=addMessage("assistant","Thinking…");
   try{
-   const r=await fetch("https://lingering-math-2909.ajaychauhan2011719.workers.dev",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text})});
+   const r=await fetch("https://lingering-math-2909.ajaychauhan2011719.workers.dev",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:request})});
    const d=await r.json();
    if(!r.ok)throw new Error(d?.error?.message||"HTTP "+r.status);
    row.querySelector(".answer").textContent=d.answer||"खाली जवाब";
-   const html=extractHtml(d.answer||"");
-   if(html){$("preview").srcdoc=html;$("canvas").classList.add("open");}
+   openPreview(d.answer||"");
   }catch(e){row.querySelector(".answer").textContent="Error: "+e.message;}
   return;
   }
  const row=addMessage("assistant","Thinking…");
- $("chatForm").querySelector("button").disabled=true;
+ $("chatForm").querySelector('button[type="submit"]').disabled=true;
  try{
   let url,headers,body;
   if(config.provider==="gemini"){
    url="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(config.model)+":generateContent?key="+encodeURIComponent(config.key);
    headers={"Content-Type":"application/json"};
-   body={contents:[{role:"user",parts:[{text}]}]};
+   body={contents:[{role:"user",parts:[{text:request}]}]};
   }else if(config.provider==="groq"){
    url="https://api.groq.com/openai/v1/chat/completions";
    headers={"Content-Type":"application/json","Authorization":"Bearer "+config.key};
-   body={model:config.model,messages:[{role:"user",content:text}]};
+   body={model:config.model,messages:[{role:"user",content:request}]};
   }else{
    url="https://api.anthropic.com/v1/messages";
    headers={"Content-Type":"application/json","x-api-key":config.key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"};
-   body={model:config.model,max_tokens:4096,messages:[{role:"user",content:text}]};
+   body={model:config.model,max_tokens:4096,messages:[{role:"user",content:request}]};
   }
   const response=await fetch(url,{method:"POST",headers,body:JSON.stringify(body)});
   const data=await response.json();
@@ -175,10 +196,9 @@ async function ask(text){
   else answer=(data.content||[]).map(p=>p.text||"").join("");
   if(!answer)throw new Error("The model returned an empty reply.");
   row.querySelector(".answer").textContent=answer;
-  const html=extractHtml(answer);
-  if(html){$("canvasTitle").textContent="Generated HTML";$("preview").srcdoc=html;$("canvas").classList.add("open");}
+  openPreview(answer);
  }catch(error){row.querySelector(".answer").textContent="Error: "+error.message;}
- finally{$("chatForm").querySelector("button").disabled=false;}
+ finally{$("chatForm").querySelector('button[type="submit"]').disabled=false;}
 }
 $("chatForm").addEventListener("submit",e=>{e.preventDefault();const t=$("message").value.trim();if(!t)return;$("message").value="";ask(t);});
 document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>ask(b.dataset.prompt)));
