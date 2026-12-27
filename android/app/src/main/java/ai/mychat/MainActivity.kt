@@ -29,7 +29,7 @@ class MainActivity : AppCompatActivity() {
 
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = WebChromeClient()
-        webView.loadUrl("file:///android_asset/index.html")
+        webView.loadUrl("https://ajaychauhan2011719-lang.github.io/my-chat-ai/")
     }
 
     @Suppress("DEPRECATION")
